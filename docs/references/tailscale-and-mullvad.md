@@ -1,7 +1,7 @@
 # Tailscale & Mullvad Reference
 
-**Version:** 1.1
-**Last Updated:** 2026-09-23
+**Version:** 1.2
+**Last Updated:** 2026-11-27
 **Status:** Living Document
 
 ---
@@ -113,11 +113,11 @@ Arch -> tailscale0 -> Mullvad exit node -> Internet
 
 ## Machines
 
-| Machine | Operating System | Tailscale Name |
-| --- | --- | --- |
-| iMac | macOS | `ralphs-m3-imac` |
-| MacBook Pro | macOS | `ralphs-macbook-pro` |
-| Arch Linux | Arch Linux | `archlatitude` |
+| Machine     | Operating System | Tailscale Name       |
+| ----------- | ---------------- | -------------------- |
+| iMac        | macOS            | `ralphs-m3-imac`     |
+| MacBook Pro | macOS            | `ralphs-macbook-pro` |
+| Arch Linux  | Arch Linux       | `archlatitude`       |
 
 Tailscale addresses are assigned by Tailscale and normally do not need to be memorized. Human-readable Tailscale names are preferred in SSH configuration.
 
@@ -131,14 +131,14 @@ tailscale status
 
 The mesh was verified by testing SSH between all three machines in both directions.
 
-| Source | Destination | Alias |
-| --- | --- | --- |
-| iMac | MacBook Pro | `macbook-ts` |
-| iMac | Arch Linux | `arch-ts` |
-| MacBook Pro | iMac | `imac-ts` |
-| MacBook Pro | Arch Linux | `arch-ts` |
-| Arch Linux | iMac | `imac-ts` |
-| Arch Linux | MacBook Pro | `macbook-ts` |
+| Source      | Destination | Alias        |
+| ----------- | ----------- | ------------ |
+| iMac        | MacBook Pro | `macbook-ts` |
+| iMac        | Arch Linux  | `arch-ts`    |
+| MacBook Pro | iMac        | `imac-ts`    |
+| MacBook Pro | Arch Linux  | `arch-ts`    |
+| Arch Linux  | iMac        | `imac-ts`    |
+| Arch Linux  | MacBook Pro | `macbook-ts` |
 
 These aliases use ordinary OpenSSH over the Tailscale network.
 
@@ -156,11 +156,11 @@ ssh macbook
 ssh arch
 ```
 
-| Host | Address |
-| --- | --- |
-| iMac | `192.168.5.181` |
+| Host        | Address         |
+| ----------- | --------------- |
+| iMac        | `192.168.5.181` |
 | MacBook Pro | `192.168.5.182` |
-| Arch Linux | `192.168.5.183` |
+| Arch Linux  | `192.168.5.183` |
 
 ## Tailscale Access
 
@@ -255,6 +255,86 @@ Verify:
 tailscale status
 curl https://am.i.mullvad.net/connected
 ```
+
+## Verify Mullvad Exit Node
+
+After connecting to a Mullvad exit node through Tailscale, verify that Internet traffic is actually being routed through Mullvad.
+
+```bash
+curl -4 -fsS https://am.i.mullvad.net/json | jq .
+```
+
+The JSON response includes:
+
+- `ip` — Public IPv4 address used for outgoing traffic.
+
+- `city` — Geographic location associated with the exit IP.
+
+- `mullvad_exit_ip` — Should be `true` when the request exits through Mullvad.
+
+- `mullvad_exit_ip_hostname` — Identifies the Mullvad exit server.
+
+- `mullvad_server_type` — Identifies the Mullvad server type, such as WireGuard.
+
+### Understanding the jq Commands
+
+`jq` is a command-line utility for processing JSON data. It can format JSON, select specific fields, and extract individual values.
+
+**Format the complete JSON response**
+
+```bash
+curl -4 -fsS https://am.i.mullvad.net/json | jq .
+```
+
+The `.` tells `jq` to display the entire JSON response in a readable, indented format.
+
+**Select specific fields**
+
+```bash
+curl -4 -fsS https://am.i.mullvad.net/json |
+  jq '{
+    ip,
+    city,
+    mullvad_exit_ip,
+    mullvad_exit_ip_hostname
+  }'
+```
+
+The curly braces construct a new JSON object containing only the specified fields.
+
+**Extract a single value**
+
+```bash
+curl -4 -fsS https://am.i.mullvad.net/json | jq -r '.ip'
+```
+
+The `.ip` expression selects the public IP address. The `-r` option outputs a string without JSON quotation marks.
+
+**Check Mullvad status directly**
+
+```bash
+curl -4 -fsS https://am.i.mullvad.net/json | jq -r '.mullvad_exit_ip'
+```
+
+The expected result is:
+
+```
+true
+```
+
+This confirms that the tested IPv4 request exited through a Mullvad IP address.
+
+### Understanding the curl Options
+
+- `-4` — Use IPv4.
+
+- `-f` — Fail on HTTP error responses.
+
+- `-s` — Suppress the progress meter.
+
+- `-S` — Display errors even when silent mode is enabled.
+
+**Important:** An active exit node in `tailscale status` does not, by itself, prove that Internet traffic is being routed through Mullvad. The `mullvad_exit_ip: true` result confirms that the tested IPv4 request exited through Mullvad. It does not independently verify IPv6 routing, DNS leak protection, or fail-closed behavior.
 
 ## Disable the Exit Node
 
@@ -426,9 +506,20 @@ tailscale status
 
 ## Check Mullvad State
 
+For a quick connectivity check:
+
 ```bash
-curl https://am.i.mullvad.net/connected
+curl -4 -fsS https://am.i.mullvad.net/connected
 ```
+
+For a more detailed verification of the public IP address and Mullvad exit-node status:
+
+```bash
+curl -4 -fsS https://am.i.mullvad.net/json |
+  jq '{ip, city, mullvad_exit_ip, mullvad_exit_ip_hostname}'
+```
+
+See [Verify Mullvad Exit Node](#verify-mullvad-exit-node) for explanations of the JSON fields and additional `jq` examples.
 
 Do not depend on a particular Mullvad public IP address remaining constant.
 
